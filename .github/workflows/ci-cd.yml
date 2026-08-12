@@ -1,0 +1,57 @@
+name: CI/CD - Docker Build, Push y Deploy a Render
+
+# Activar el workflow cuando se hace push a la rama main
+on:
+  push:
+    branches: [ "main" ]
+  # Ejecutarlo manualmente desde la interfaz de GitHub
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    
+    steps:
+      # 1. Descargar el código del repositorio
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Configurar QEMU 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      # 3. Configurar Docker Buildx 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 4. Iniciar sesión en Docker Hub con secretos
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 5. Construir y subir la imagen a Docker Hub
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            jhennifer1808/mi-app-hello-world:latest
+            jhennifer1808/mi-app-hello-world:${{ github.sha }}
+
+  deploy-render:
+    
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    
+    steps:
+      # 6. Despliegue en Render usando API
+      - name: Deploy to Render
+        run: |
+          curl -X POST \
+            -H "Authorization: Bearer ${{ secrets.RENDER_API_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{"image":"jhennifer1808/mi-app-hello-world:latest"}' \
+            "https://api.render.com/v1/services/${{ secrets.RENDER_SERVICE_ID }}/deploys"
